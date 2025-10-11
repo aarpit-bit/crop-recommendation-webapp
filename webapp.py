@@ -235,6 +235,7 @@ def compare_and_sort_crops_with_season(average_yields, predicted_results, select
         yield_difference = data['Predicted Yield'] - average_yields.get(crop, 0)
         is_selected_season = crop in season_crops[selected_season]
         differences[crop] = {
+            'Predicted Yield': data['Predicted Yield'],
             'Yield Difference': yield_difference,
             'Nutrient Recommendations': data['Nutrient Recommendations'],
             'Is Selected Season': is_selected_season
@@ -243,7 +244,7 @@ def compare_and_sort_crops_with_season(average_yields, predicted_results, select
     # Prioritize crops of the selected season, then sort by yield difference
     sorted_crops = sorted(differences.keys(), key=lambda x: (-differences[x]['Is Selected Season'], -differences[x]['Yield Difference']))
 
-    return {crop: differences[crop] for crop in sorted_crops[:3]}  # Return only the top 3 recommended crops
+    return {crop: differences[crop] for crop in sorted_crops[:3]}
 
 
 
@@ -324,14 +325,11 @@ def main():
 
     
     if submit_button:
-        # Predict yield for all crops
+    # Predict yield for all crops
         predicted_yields = predict_yield_for_all_crops(pipeline_paths, new_input, crop_district_averages)
 
-        
         # Compare predicted yields with average yields and sort crops
-        # top_crops_with_details = compare_and_sort_crops(average_yields=yield_average, predicted_results=predicted_yields)
         top_crops_with_details = compare_and_sort_crops_with_season(average_yields=yield_average, predicted_results=predicted_yields, selected_season=season)
-
 
         st.header('Top 3 Recommended Crops with Historical Yields:')
         for crop, details in top_crops_with_details.items():
@@ -340,6 +338,8 @@ def main():
             
             with col1:
                 st.subheader(f"{crop.capitalize()} Recommendations:")
+                st.write(f"Predicted Yield: {details['Predicted Yield']:.2f} Tonnes/Hectare")
+                st.write(f"Average Historical Yield: {yield_average[crop]:.2f} Tonnes/Hectare")
                 st.write(f"Predicted Yield Difference: {details['Yield Difference']:.2f} Tonnes/Hectare")
                 st.write('Nutrient Recommendations:')   
                 for recommendation in details['Nutrient Recommendations']:
@@ -360,31 +360,38 @@ def main():
                 district_data = df_crop[df_crop['District'] == district.lower()].copy()
 
                 if not district_data.empty:
-                    plt.figure(figsize=(8, 6))  # Increase the figure size for better visibility
+                    plt.figure(figsize=(8, 6))
                     district_data = district_data.sort_values(by='Start_Year')
-                    plt.plot(district_data['Start_Year'], district_data['Yield (Tonnes/Hectare)'], marker='o', linestyle='-', label=crop.capitalize())
-                    plt.title(f'Historical Yield for {crop.capitalize()} in {district.capitalize()}')
-                    plt.xlabel('Year')
-                    plt.ylabel('Yield (Tonnes/Hectare)')
                     
+                    # Normalize the yield values between 0 and 1
+                    yields = district_data['Yield (Tonnes/Hectare)']
+                    min_yield = yields.min()
+                    max_yield = yields.max()
+                    normalized_yields = (yields - min_yield) / (max_yield - min_yield)
+                    
+                    plt.plot(district_data['Start_Year'], normalized_yields, marker='o', linestyle='-', label=crop.capitalize())
+                    plt.title(f'Normalized Historical Yield for {crop.capitalize()} in {district.capitalize()}')
+                    plt.xlabel('Year')
+                    plt.ylabel('Normalized Yield (0-1)')
+
                     years = district_data['Start_Year'].unique()
                     num_years = len(years)
-                    
+
                     if num_years <= 10:
                         plt.xticks(years, [int(year) for year in years])
                     else:
-                        # Display every 2nd or 3rd year on the x-axis
                         step = 2 if num_years <= 20 else 3
                         plt.xticks(years[::step], [int(year) for year in years[::step]])
-                    
-                    plt.xticks(rotation=45)  # Rotate the x-axis labels by 45 degrees
-                    plt.tight_layout()  # Adjust the layout to prevent label overlapping
-                    
+
+                    plt.xticks(rotation=45)
+                    plt.tight_layout()
+
                     plt.grid(True)
                     plt.legend()
                     col2.pyplot(plt)
                 else:
                     col2.write(f"No historical yield data available for {crop.capitalize()} in {district.capitalize()}.")
+
            
 
 if __name__ == "__main__":
